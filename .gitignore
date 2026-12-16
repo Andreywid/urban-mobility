@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+.venv*/
+*.py[cod]
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Mantém a estrutura de dados no Git sem incluir os arquivos gerados.
+data/**
+!data/bronze/
+!data/silver/
+!data/*/.gitkeep
+*.parquet
+
+dbt/target/
+dbt/dbt_packages/
+dbt/.user.yml
+.airflow/
+logs/
+artifacts/
+*.log
+
+.idea/
+.vscode/
+.DS_Store
