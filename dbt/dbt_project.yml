@@ -1,0 +1,12 @@
+name: urban_mobility
+version: '1.0.0'
+config-version: 2
+profile: urban_mobility
+model-paths: ["models"]
+test-paths: ["tests"]
+models:
+  urban_mobility:
+    +materialized: view
+    +persist_docs:
+      relation: true
+      columns: true

@@ -1,0 +1,45 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: silver
+    tables:
+      - name: yellow_taxi_trips
+        description: "Corridas após a remoção de duplicatas por arquivo, inclusive as inválidas."
+        columns:
+          - name: source_month
+            description: "Primeiro dia do mês do arquivo de origem. Identifica o lote na recarga."
+          - name: payment_type
+            description: "Código da TLC. Um código sem referência, como o 0, não invalida a corrida."
+          - name: is_valid_trip
+            description: "Duração e distância positivas, com valor total maior ou igual a zero."
+          - name: is_duration_anomaly
+            description: "Indica duração superior a seis horas. O alerta independe da validade."
+      - name: ref_payment_type
+        description: "Tipos de pagamento e critérios de inclusão na receita e no ticket médio."
+        columns:
+          - name: payment_type
+            data_tests: [unique, not_null]
+          - name: is_valid_payment
+            description: "Somente cartão de crédito (1) e dinheiro (2) entram na receita e no ticket médio."
+
+models:
+  - name: vw_daily_taxi_metrics
+    description: "Uma linha por dia de embarque com ao menos uma corrida válida."
+    columns:
+      - name: pickup_date
+        description: "Data de embarque, mesmo quando cai fora do mês do arquivo."
+        data_tests: [unique, not_null]
+      - name: total_trips
+        description: "Quantidade de corridas válidas, independentemente do pagamento."
+        data_tests: [not_null]
+      - name: total_revenue
+        description: >-
+          Soma de total_amount em dólares nas corridas válidas pagas com cartão ou dinheiro.
+          Sem essas corridas, a receita é zero.
+      - name: avg_ticket
+        description: >-
+          Receita em dólares dividida pelo número de corridas que entram na soma.
+          O ticket é nulo quando esse número é zero.
+      - name: avg_distance_miles
+        description: "Distância média de todas as corridas válidas do dia, em milhas."
