@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from src import config, database
+from src import config, database, download
 from src.batch import MANIFEST, seal, verified_parts
 from src.transform import transform
 
@@ -82,6 +82,28 @@ def test_changed_part_with_same_row_count(batch):
     part = batch / "part-1.parquet"
     pd.DataFrame({"trip_distance": [123]}).to_parquet(part, index=False)
     assert_load_blocked()
+
+
+@pytest.mark.parametrize("engine", ["pandas", "spark"])
+def test_transform_rejects_changed_bronze(
+    tmp_path, monkeypatch, trips_for_month, engine
+):
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    path = config.raw_path(MONTH)
+    path.parent.mkdir()
+    trips = trips_for_month(MONTH)
+    trips.to_parquet(path, index=False)
+    download.download(MONTH)
+    final = config.silver_path(MONTH, engine)
+    final.mkdir(parents=True)
+    (final / MANIFEST).write_text("lote anterior")
+
+    trips.assign(total_amount=99.0).to_parquet(path, index=False)
+    with patch(f"src.transform._write_{engine}") as write:
+        with pytest.raises(ValueError, match="SHA-256.*--step download"):
+            transform(MONTH, engine)
+        write.assert_not_called()
+    assert (final / MANIFEST).read_text() == "lote anterior"
 
 
 @pytest.mark.parametrize("restore_fails", [False, True])

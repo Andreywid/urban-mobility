@@ -6,10 +6,10 @@ import tempfile
 from pathlib import Path
 
 import pandas as pd
-import pyarrow.parquet as pq
 
 from .batch import seal
 from .config import raw_path, silver_path
+from .download import inspect
 from .silver import clean_pandas, clean_spark
 
 
@@ -71,7 +71,7 @@ def transform(month: str, engine: str) -> Path:
     previous = final.with_name(f".{final.name}.previous")
     _finish_swap(final, previous)
 
-    total = pq.read_metadata(source).num_rows
+    total = inspect(source)["rows"]
     write = _write_spark if engine == "spark" else _write_pandas
 
     final.parent.mkdir(parents=True, exist_ok=True)

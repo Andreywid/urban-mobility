@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import time
+from datetime import UTC, datetime
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,7 +20,24 @@ BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
 MAX_ATTEMPTS = 3
 
 
+def _read_receipt(path: Path) -> dict:
+    try:
+        record = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    # Renomear o conjunto inteiro preserva o hash, mas troca o mês de origem.
+    if (
+        not isinstance(record, dict)
+        or record.get("file") != path.name
+        or not isinstance(record.get("month"), str)
+        or raw_path(record["month"]).name != path.name
+    ):
+        raise ValueError(f"Registro de origem incompatível com {path.name}")
+    return record
+
+
 def inspect(path: Path) -> dict:
+    """Verifica a Bronze local sem iniciar um download."""
     with pq.ParquetFile(path) as parquet:
         rows = parquet.metadata.num_rows
         missing = REQUIRED.difference(parquet.schema_arrow.names)
@@ -29,19 +47,23 @@ def inspect(path: Path) -> dict:
         raise ValueError(f"Campos ausentes no Parquet: {sorted(missing)}")
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    checksum = path.with_suffix(".sha256")
+    expected = []
+    if checksum.exists():
+        expected.append(checksum.read_text(encoding="ascii").strip())
+    receipt = _read_receipt(path)
+    if receipt:
+        expected.append(receipt.get("sha256"))
+    if any(value != digest for value in expected):
+        raise ValueError(f"SHA-256 divergente em {path.name}. Execute --step download.")
     return {"rows": rows, "bytes": path.stat().st_size, "sha256": digest}
 
 
-def _cached_metadata(path: Path, checksum: Path) -> dict | None:
+def _cached_metadata(path: Path) -> dict | None:
     if not path.is_file():
         return None
     try:
-        meta = inspect(path)
-        if checksum.exists():
-            expected = checksum.read_text(encoding="ascii").strip()
-            if expected != meta["sha256"]:
-                raise ValueError(f"SHA-256 divergente em {path.name}")
-        return meta
+        return inspect(path)
     except (OSError, ValueError) as error:
         print(f"Cache inválido: {error}", file=sys.stderr)
         return None
@@ -58,7 +80,11 @@ def _fetch(target: Path) -> dict:
                 size = response.headers.get("Content-Length")
                 if size is not None and out.tell() != int(size):
                     raise OSError("Download incompleto")
-            return inspect(target)
+            return {
+                **inspect(target),
+                "source_url": request.full_url,
+                "downloaded_at": datetime.now(UTC).isoformat(),
+            }
         except (OSError, HTTPException, ValueError) as error:
             if attempt == MAX_ATTEMPTS:
                 raise
@@ -77,21 +103,32 @@ def download(month: str) -> Path:
     path = raw_path(month)
     path.parent.mkdir(parents=True, exist_ok=True)
     checksum = path.with_suffix(".sha256")
-    meta = _cached_metadata(path, checksum)
-    hit = meta is not None
+    receipt = path.with_suffix(".json")
+    meta = _cached_metadata(path)
+    record = {"month": month, "file": path.name}
+    previous = {}
+    if meta is not None:
+        # Uma cópia local antiga pode não ter registro da aquisição.
+        previous = _read_receipt(path)
+        record.update(meta)
+        record["source_url"] = previous.get("source_url")
+        record["downloaded_at"] = previous.get("downloaded_at")
 
-    # Uma cópia válida pode ter chegado à Bronze antes de o hash existir.
-    if not hit or not checksum.exists():
+    if meta is None or record != previous or not checksum.exists():
         with tempfile.TemporaryDirectory(dir=path.parent) as folder:
             partial = Path(folder) / path.name
-            staged_checksum = Path(folder) / checksum.name
-            if not hit:
-                meta = _fetch(partial)
-            staged_checksum.write_text(meta["sha256"] + "\n", encoding="ascii")
-            # O temporário fica no mesmo volume para permitir a troca atômica do Parquet.
-            if not hit:
+            if meta is None:
+                record.update(_fetch(partial))
+            staged_checksum = partial.with_suffix(".sha256")
+            staged_receipt = partial.with_suffix(".json")
+            staged_checksum.write_text(record["sha256"] + "\n", encoding="ascii")
+            staged_receipt.write_text(
+                json.dumps(record, indent=2) + "\n", encoding="utf-8"
+            )
+            if meta is None:
                 partial.replace(path)
             staged_checksum.replace(checksum)
+            staged_receipt.replace(receipt)
 
-    print(json.dumps({"month": month, "cache": "hit" if hit else "miss", **meta}))
+    print(json.dumps({"cache": "hit" if meta is not None else "miss", **record}))
     return path
