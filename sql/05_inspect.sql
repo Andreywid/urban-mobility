@@ -15,6 +15,22 @@ LEFT JOIN silver.ref_payment_type AS p USING (payment_type)
 GROUP BY source_month
 ORDER BY source_month;
 
+-- Uma corrida com mais de um problema aparece em uma única combinação.
+SELECT
+    source_month,
+    CONCAT_WS(' + ',
+        CASE WHEN tpep_pickup_datetime IS NULL OR tpep_dropoff_datetime IS NULL
+                  OR trip_distance IS NULL OR total_amount IS NULL THEN 'campo ausente' END,
+        CASE WHEN tpep_dropoff_datetime <= tpep_pickup_datetime THEN 'duração não positiva' END,
+        CASE WHEN trip_distance <= 0 THEN 'distância não positiva' END,
+        CASE WHEN total_amount < 0 THEN 'valor negativo' END
+    ) AS motivos,
+    COUNT(*) AS invalidas
+FROM silver.yellow_taxi_trips
+WHERE NOT is_valid_trip
+GROUP BY source_month, motivos
+ORDER BY source_month, invalidas DESC, motivos;
+
 -- Mostra tanto os códigos sem referência quanto os tipos sem corridas.
 WITH trips_by_payment AS (
     SELECT

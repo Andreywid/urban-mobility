@@ -60,15 +60,36 @@ def _validate_batch(
         SELECT count(*),
                count(*) FILTER (WHERE is_valid_trip),
                count(*) FILTER (WHERE is_duration_anomaly),
-               bool_and(source_month = %s)
-        FROM incoming
+               bool_and(source_month = %s),
+               count(*) FILTER (
+                   WHERE pickup_date IS DISTINCT FROM tpep_pickup_datetime::date
+                      OR is_valid_trip IS DISTINCT FROM COALESCE(
+                          tpep_dropoff_datetime > tpep_pickup_datetime
+                          AND trip_distance > 0 AND total_amount >= 0, false
+                      )
+                      OR is_duration_anomaly IS DISTINCT FROM COALESCE(
+                          elapsed > interval '6 hours', false
+                      )
+                      OR (trip_duration_minutes IS NULL) <> (elapsed IS NULL)
+                      OR abs(
+                          trip_duration_minutes - date_part('epoch', elapsed) / 60
+                      ) > 1e-8
+               )
+        FROM (
+            SELECT *, tpep_dropoff_datetime - tpep_pickup_datetime AS elapsed
+            FROM incoming
+        ) AS trips
         """,
         (origin,),
     )
-    rows, valid, alerts, same_month = cursor.fetchone()
+    rows, valid, alerts, same_month, inconsistent = cursor.fetchone()
     counts_match = rows == copied == expected
     if rows == 0 or not same_month or not counts_match:
         raise ValueError("Lote incompleto ou mês de origem inconsistente")
+    if inconsistent:
+        raise ValueError(
+            f"Total de corridas com campos derivados inconsistentes: {inconsistent}"
+        )
     return rows, valid, alerts
 
 
