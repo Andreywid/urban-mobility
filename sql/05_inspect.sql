@@ -79,5 +79,7 @@ SELECT
     MIN(pickup_date) AS inicio,
     MAX(pickup_date) AS fim,
     COALESCE(SUM(total_trips), 0) AS validas,
-    COALESCE(SUM(total_revenue), 0) AS receita_usd
+    COALESCE(SUM(paid_trips), 0) AS elegiveis,
+    COALESCE(SUM(total_revenue), 0) AS receita_usd,
+    ROUND(SUM(total_revenue) / NULLIF(SUM(paid_trips), 0), 2) AS ticket_medio_usd
 FROM gold.vw_daily_taxi_metrics;

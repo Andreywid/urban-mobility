@@ -16,5 +16,6 @@ select
     total_trips,
     total_revenue,
     round(total_revenue / nullif(paid_trips, 0), 2) as avg_ticket,
-    avg_distance_miles
+    avg_distance_miles,
+    paid_trips
 from daily

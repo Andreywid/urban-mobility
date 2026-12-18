@@ -31,7 +31,7 @@ def assert_results(engine, months):
         daily = conn.execute(
             (config.ROOT / "sql/04_daily_metrics.sql").read_text()
         ).fetchall()
-        assert daily == [(day, 4, 30, 15, 4) for day in dates]
+        assert daily == [(day, 4, 30, 15, 4, 2) for day in dates]
         by_type = conn.execute(
             (config.ROOT / "sql/03_trips_by_payment.sql").read_text()
         ).fetchall()

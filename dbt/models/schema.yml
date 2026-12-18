@@ -43,3 +43,5 @@ models:
           O ticket é nulo quando esse número é zero.
       - name: avg_distance_miles
         description: "Distância média de todas as corridas válidas do dia, em milhas."
+      - name: paid_trips
+        description: "Corridas válidas com pagamento 1 ou 2, inclusive as de valor zero. É o divisor do ticket médio."

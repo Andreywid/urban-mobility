@@ -61,7 +61,7 @@ def assert_daily_metrics(batches, gold):
     # Um dia de embarque pode receber corridas de dois arquivos.
     totals = pd.concat(batches).groupby(level=0).sum()
     assert list(totals.index.date) == [row[0] for row in gold]
-    for raw, (day, trips, revenue, ticket, distance) in zip(
+    for raw, (day, trips, revenue, ticket, distance, paid) in zip(
         totals.itertuples(), gold, strict=True
     ):
         amount = Decimal(int(raw.cents)) / 100
@@ -70,7 +70,8 @@ def assert_daily_metrics(batches, gold):
             if raw.paid
             else None
         )
-        assert (trips, revenue, ticket) == (int(raw.trips), amount, average), day
+        assert (trips, paid) == (int(raw.trips), int(raw.paid)), day
+        assert (revenue, ticket) == (amount, average), day
         assert distance == pytest.approx(raw.miles / raw.trips, abs=1e-6, rel=0), day
 
 
@@ -98,7 +99,8 @@ def test_bronze_to_gold():
             GROUP BY 1, 2 ORDER BY 1, 2
         """).fetchall()
         gold = db.execute("""
-            SELECT pickup_date, total_trips, total_revenue, avg_ticket, avg_distance_miles
+            SELECT pickup_date, total_trips, total_revenue, avg_ticket,
+                   avg_distance_miles, paid_trips
             FROM gold.vw_daily_taxi_metrics ORDER BY pickup_date
         """).fetchall()
 

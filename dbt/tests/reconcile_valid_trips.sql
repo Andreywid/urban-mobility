@@ -11,6 +11,7 @@ expected as (
     select
         pickup_date,
         count(*) as total_trips,
+        count(paid_amount) as paid_trips,
         coalesce(sum(paid_amount), 0) as total_revenue,
         round(avg(paid_amount), 2) as avg_ticket,
         avg(trip_distance) as avg_distance_miles
@@ -21,6 +22,8 @@ select
     pickup_date,
     e.total_trips as expected_trips,
     g.total_trips as actual_trips,
+    e.paid_trips as expected_paid_trips,
+    g.paid_trips as actual_paid_trips,
     e.total_revenue as expected_revenue,
     g.total_revenue as actual_revenue,
     e.avg_ticket as expected_ticket,
@@ -31,6 +34,7 @@ from expected as e
 -- A comparação precisa encontrar datas ausentes ou extras na view.
 full join {{ ref('vw_daily_taxi_metrics') }} as g using (pickup_date)
 where e.total_trips is distinct from g.total_trips
+   or e.paid_trips is distinct from g.paid_trips
    or e.total_revenue is distinct from g.total_revenue
    or e.avg_ticket is distinct from g.avg_ticket
    or (e.avg_distance_miles is null) <> (g.avg_distance_miles is null)
