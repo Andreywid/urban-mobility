@@ -1,0 +1,52 @@
+name: urban-mobility
+
+x-common: &common
+  init: true
+  environment:
+    PGHOST: db
+    PGPORT: "5432"
+    PGDATABASE: ${POSTGRES_DB:-mobility}
+    PGUSER: ${POSTGRES_USER:-taxi}
+    PGPASSWORD: ${POSTGRES_PASSWORD:-taxi_local_demo}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    # A imagem oficial ajusta as permissões do volume antes de iniciar o banco como postgres.
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mobility}
+      POSTGRES_USER: ${POSTGRES_USER:-taxi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taxi_local_demo}
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - database:/var/lib/postgresql/data
+
+  app:
+    <<: *common
+    build:
+      context: .
+      target: pipeline
+    volumes:
+      - trips:/app/data
+
+  airflow:
+    <<: *common
+    profiles: [full]
+    build:
+      context: .
+      target: orchestration
+    volumes:
+      - trips:/app/data
+      - airflow_home:/opt/airflow
+
+volumes:
+  trips:
+  database:
+  airflow_home:
