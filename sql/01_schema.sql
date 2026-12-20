@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS silver.yellow_taxi_trips (
     store_and_fwd_flag text,
     pulocationid integer,
     dolocationid integer,
-    -- A referência do desafio começa no código 1. A TLC também registra o código 0.
+    -- A TLC também registra códigos fora do cadastro, como o 0.
     payment_type integer,
     fare_amount numeric(16,2),
     extra numeric(16,2),

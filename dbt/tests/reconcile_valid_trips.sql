@@ -2,7 +2,7 @@ with valid_trips as (
     select
         pickup_date,
         trip_distance,
-        -- Fixe os códigos do enunciado para testar o cadastro usado pela view.
+        -- Os códigos explícitos permitem detectar erros no cadastro de pagamentos.
         case when payment_type in (1, 2) then total_amount end as paid_amount
     from {{ source('silver', 'yellow_taxi_trips') }}
     where is_valid_trip
